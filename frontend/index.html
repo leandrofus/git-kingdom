@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Git Kingdoms — Atlas de Reinos</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="kingdom-canvas"></canvas>
+
+      <!-- Top-left: Realm Banner & Search -->
+      <header class="atlas-panel realm-banner">
+        <div class="realm-banner__top">
+          <div class="realm-identity">
+            <img id="realm-avatar" class="realm-avatar hidden" alt="" />
+            <div>
+              <p class="eyebrow" id="realm-era-label">ERA I · ATLAS</p>
+              <h1 id="realm-title" class="realm-title">Git Kingdoms</h1>
+            </div>
+          </div>
+
+          <div class="lang-toggle" role="group" aria-label="Language">
+            <button type="button" class="pill-btn active" data-lang="es">ES</button>
+            <button type="button" class="pill-btn" data-lang="en">EN</button>
+          </div>
+        </div>
+
+        <p id="realm-motto" class="realm-motto">
+          Explorá cualquier usuario de GitHub y observá su reino cobrar vida.
+        </p>
+
+        <form id="search-form" class="search-bar">
+          <input
+            id="username-input"
+            type="text"
+            placeholder="Usuario de GitHub (ej. torvalds)"
+            autocomplete="off"
+            spellcheck="false"
+            required
+          />
+          <button type="submit" id="explore-btn" class="brass-btn">Explorar</button>
+          <button type="button" id="sync-btn" class="ghost-btn" title="Sincronizar ahora">↻</button>
+        </form>
+
+        <div id="realm-resources" class="resource-strip hidden">
+          <div class="resource-item" title="Oro: se genera con Stars, Forks y PRs mergeados.">
+            <span class="resource-label" data-i18n="gold">Oro</span>
+            <strong class="resource-val" id="res-gold">0</strong>
+          </div>
+          <div class="resource-item" title="Piedra: se genera con tus repositorios y actividad.">
+            <span class="resource-label" data-i18n="stone">Piedra</span>
+            <strong class="resource-val" id="res-stone">0</strong>
+          </div>
+          <div class="resource-item" title="Maná: se genera con tus commits recientes.">
+            <span class="resource-label" data-i18n="mana">Maná</span>
+            <strong class="resource-val" id="res-mana">0</strong>
+          </div>
+          <div class="resource-item" title="Defensa: salud de tus repos activos menos issues abiertos.">
+            <span class="resource-label" data-i18n="defense">Defensa</span>
+            <strong class="resource-val" id="res-defense">0</strong>
+          </div>
+        </div>
+      </header>
+
+      <!-- Top-right: Weather, Stats & Auth -->
+      <aside class="atlas-panel status-bar">
+        <div class="status-row">
+          <span id="weather-badge" class="weather-badge">☀ Despejado</span>
+          <span id="dominant-lang" class="lang-badge">—</span>
+          <a id="auth-btn" class="ghost-btn auth-btn hidden" href="/api/v1/auth/github/login">
+            Conectar GitHub
+          </a>
+        </div>
+        <div id="stats-strip" class="stats-strip hidden">
+          <span><strong id="stat-repos">0</strong> <em data-i18n="repos">repos</em></span>
+          <span><strong id="stat-stars">0</strong> ★</span>
+          <span><strong id="stat-commits">0</strong> <em data-i18n="commits">commits</em></span>
+          <span><strong id="stat-issues">0</strong> <em data-i18n="issues">issues</em></span>
+        </div>
+      </aside>
+
+      <!-- Right Drawer: Settlement Inspector -->
+      <section id="inspector-panel" class="atlas-panel inspector-panel hidden" aria-live="polite">
+        <div class="inspector-header">
+          <div>
+            <p id="insp-kind" class="eyebrow">CAPITAL</p>
+            <h2 id="insp-name" class="inspector-title">—</h2>
+            <p id="insp-lore" class="inspector-lore">—</p>
+          </div>
+          <button type="button" id="insp-close" class="icon-btn" aria-label="Close">✕</button>
+        </div>
+
+        <div class="inspector-tags">
+          <span id="insp-lang" class="tag">—</span>
+          <span id="insp-arch" class="tag">—</span>
+          <span id="insp-tier" class="tag">Tier 1</span>
+        </div>
+
+        <dl class="inspector-metrics">
+          <div>
+            <dt data-i18n="population">Población</dt>
+            <dd id="insp-pop">0</dd>
+          </div>
+          <div>
+            <dt>Stars</dt>
+            <dd id="insp-stars">0</dd>
+          </div>
+          <div>
+            <dt>Forks</dt>
+            <dd id="insp-forks">0</dd>
+          </div>
+          <div>
+            <dt>Issues</dt>
+            <dd id="insp-issues">0</dd>
+          </div>
+        </dl>
+
+        <div id="insp-privacy-note" class="privacy-note hidden">
+          Repositorio privado · Nombre oculto por privacidad
+        </div>
+
+        <button type="button" id="enter-city-btn" class="brass-btn enter-city-btn" data-i18n="enterCity">
+          Entrar a la ciudad →
+        </button>
+      </section>
+
+      <!-- Top-center: Active War Campaign Banner -->
+      <button type="button" id="war-banner" class="atlas-panel war-banner hidden" title="Clic para volar al frente de batalla">
+        <span class="war-badge">⚔ EN GUERRA</span>
+        <span id="war-banner-text" class="war-banner-text">—</span>
+      </button>
+
+      <!-- City Mode Top Bar -->
+      <div id="city-mode-bar" class="atlas-panel city-mode-bar hidden">
+        <button type="button" id="exit-city-btn" class="ghost-btn" data-i18n="backToIsland">
+          ← Volver a la isla
+        </button>
+        <div class="city-mode-info">
+          <p id="city-bar-arch" class="eyebrow">FORGE · RUST</p>
+          <h2 id="city-bar-name" class="city-bar-title">—</h2>
+        </div>
+        <span class="city-bar-hint" data-i18n="cityHint">Esc para salir · Zoom libre</span>
+      </div>
+
+      <!-- Bottom-left: Settlements Roster -->
+      <aside id="roster-panel" class="atlas-panel roster-panel hidden">
+        <div class="panel-heading">
+          <span class="eyebrow" data-i18n="settlements">ASENTAMIENTOS</span>
+          <span id="roster-count" class="count-pill">0</span>
+        </div>
+        <ul id="roster-list" class="roster-list"></ul>
+      </aside>
+
+      <!-- Bottom-right: Royal Chronicle -->
+      <aside id="chronicle-panel" class="atlas-panel chronicle-panel hidden">
+        <div class="panel-heading">
+          <span class="eyebrow" data-i18n="chronicle">CRÓNICA DEL REINO</span>
+          <span id="synced-at" class="meta-time">—</span>
+        </div>
+        <ul id="chronicle-list" class="chronicle-list"></ul>
+      </aside>
+
+      <!-- Bottom-center: Era Timeline Scrubber (Time Travel) -->
+      <div id="timeline-bar" class="atlas-panel timeline-bar hidden" aria-label="Era Timeline">
+        <button type="button" id="timeline-play-btn" class="ghost-btn timeline-play-btn" title="Reproducir historia del reino">
+          ▶
+        </button>
+        <div class="timeline-track">
+          <div class="timeline-header">
+            <span id="timeline-era-text" class="eyebrow">ERA 1 · 2020</span>
+            <span id="timeline-repos-text" class="meta-time">0 repos</span>
+          </div>
+          <input id="timeline-slider" type="range" min="2020" max="2026" value="2026" step="1" />
+        </div>
+        <button type="button" id="timeline-now-btn" class="pill-btn" data-i18n="present">Hoy</button>
+      </div>
+
+      <!-- Floating Toast / Loading Indicator -->
+      <div id="toast" class="atlas-toast hidden" role="status"></div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

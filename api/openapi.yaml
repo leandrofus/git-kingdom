@@ -1,0 +1,758 @@
+openapi: 3.0.3
+info:
+  title: Git Kingdoms API
+  version: 0.1.0
+  description: >
+    Contract-first API for Git Kingdoms — a persistent isometric/3D kingdom
+    simulation driven by GitHub repositories, commits, PRs, issues, and languages.
+servers:
+  - url: /api/v1
+    description: Local API server
+
+tags:
+  - name: health
+  - name: auth
+  - name: kingdoms
+  - name: chronicles
+
+paths:
+  /health:
+    get:
+      tags: [health]
+      operationId: getHealth
+      summary: Service health check
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /auth/status:
+    get:
+      tags: [auth]
+      operationId: getAuthStatus
+      summary: Current authentication status and OAuth availability
+      responses:
+        "200":
+          description: Auth status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthStatusResponse"
+
+  /auth/github/login:
+    get:
+      tags: [auth]
+      operationId: startGitHubLogin
+      summary: Redirect user to GitHub OAuth authorization page
+      responses:
+        "302":
+          description: Redirect to GitHub OAuth
+        "503":
+          description: GitHub OAuth is not configured on this server
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/github/callback:
+    get:
+      tags: [auth]
+      operationId: handleGitHubCallback
+      summary: Handle GitHub OAuth callback and establish session
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Redirect back to frontend application
+        "400":
+          description: Invalid OAuth state or code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: Clear current user session
+      responses:
+        "204":
+          description: Session cleared
+
+  /kingdoms/{username}:
+    get:
+      tags: [kingdoms]
+      operationId: getKingdom
+      summary: Get the latest simulated kingdom state for a GitHub username
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 39
+        - name: lang
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Language"
+        - name: year
+          in: query
+          required: false
+          description: Historical year to view (from foundedYear to currentYear)
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Kingdom snapshot and world state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KingdomResponse"
+        "404":
+          description: Kingdom not found or GitHub user does not exist
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: GitHub API rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /kingdoms/{username}/sync:
+    post:
+      tags: [kingdoms]
+      operationId: syncKingdom
+      summary: Force-sync a GitHub user's repositories and advance the kingdom simulation
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 39
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncKingdomRequest"
+      responses:
+        "200":
+          description: Synced kingdom state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KingdomResponse"
+        "404":
+          description: GitHub user not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Sync cooldown active or GitHub rate limit reached
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /kingdoms/{username}/chronicle:
+    get:
+      tags: [chronicles]
+      operationId: getKingdomChronicle
+      summary: List structured chronicle events for a kingdom
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: lang
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Language"
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: Chronicle entries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChronicleResponse"
+        "404":
+          description: Kingdom not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /kingdoms/{username}/snapshots:
+    get:
+      tags: [kingdoms]
+      operationId: listKingdomSnapshots
+      summary: List historical snapshots for timelapse playback
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+      responses:
+        "200":
+          description: Historical snapshot summaries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SnapshotListResponse"
+        "404":
+          description: Kingdom not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  schemas:
+    Language:
+      type: string
+      enum: [es, en]
+      default: es
+
+    HealthResponse:
+      type: object
+      required: [status, version, time]
+      properties:
+        status:
+          type: string
+          example: ok
+        version:
+          type: string
+          example: 0.1.0
+        time:
+          type: string
+          format: date-time
+
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        retryAfterSeconds:
+          type: integer
+
+    AuthStatusResponse:
+      type: object
+      required: [authenticated, oauthEnabled]
+      properties:
+        authenticated:
+          type: boolean
+        oauthEnabled:
+          type: boolean
+        user:
+          $ref: "#/components/schemas/AuthUser"
+
+    AuthUser:
+      type: object
+      required: [id, login, avatarUrl, includePrivate]
+      properties:
+        id:
+          type: integer
+          format: int64
+        login:
+          type: string
+        name:
+          type: string
+        avatarUrl:
+          type: string
+        includePrivate:
+          type: boolean
+
+    SyncKingdomRequest:
+      type: object
+      properties:
+        includePrivate:
+          type: boolean
+          default: false
+        hidePrivateNames:
+          type: boolean
+          default: true
+        lang:
+          $ref: "#/components/schemas/Language"
+
+    KingdomResponse:
+      type: object
+      required:
+        - id
+        - username
+        - realmName
+        - seed
+        - era
+        - foundedYear
+        - currentYear
+        - viewingYear
+        - timeline
+        - syncedAt
+        - nextSyncAvailableAt
+        - weather
+        - resources
+        - stats
+        - island
+        - settlements
+        - roads
+        - wars
+        - recentEvents
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        realmName:
+          type: string
+        motto:
+          type: string
+        avatarUrl:
+          type: string
+        seed:
+          type: integer
+          format: int64
+        era:
+          type: integer
+        foundedYear:
+          type: integer
+        currentYear:
+          type: integer
+        viewingYear:
+          type: integer
+        timeline:
+          type: array
+          items:
+            $ref: "#/components/schemas/TimelineYear"
+        syncedAt:
+          type: string
+          format: date-time
+        nextSyncAvailableAt:
+          type: string
+          format: date-time
+        privacyMode:
+          type: boolean
+        weather:
+          $ref: "#/components/schemas/WeatherState"
+        resources:
+          $ref: "#/components/schemas/KingdomResources"
+        stats:
+          $ref: "#/components/schemas/KingdomStats"
+        island:
+          $ref: "#/components/schemas/IslandGrid"
+        settlements:
+          type: array
+          items:
+            $ref: "#/components/schemas/Settlement"
+        roads:
+          type: array
+          items:
+            $ref: "#/components/schemas/Road"
+        wars:
+          type: array
+          items:
+            $ref: "#/components/schemas/WarCampaign"
+        recentEvents:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChronicleEvent"
+
+    WeatherState:
+      type: object
+      required: [condition, intensity, timeOfDay]
+      properties:
+        condition:
+          type: string
+          enum: [clear, golden, fog, rain, storm, wildfire, plague]
+        intensity:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+        timeOfDay:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+        cause:
+          type: string
+
+    KingdomResources:
+      type: object
+      required: [gold, stone, mana, defense]
+      properties:
+        gold:
+          type: integer
+        stone:
+          type: integer
+        mana:
+          type: integer
+        defense:
+          type: integer
+
+    KingdomStats:
+      type: object
+      required:
+        - totalRepos
+        - activeRepos
+        - archivedRepos
+        - totalStars
+        - totalForks
+        - openIssues
+        - recentCommits
+        - openPrs
+        - mergedPrs
+        - dominantLanguage
+      properties:
+        totalRepos:
+          type: integer
+        activeRepos:
+          type: integer
+        archivedRepos:
+          type: integer
+        totalStars:
+          type: integer
+        totalForks:
+          type: integer
+        openIssues:
+          type: integer
+        recentCommits:
+          type: integer
+        openPrs:
+          type: integer
+        mergedPrs:
+          type: integer
+        dominantLanguage:
+          type: string
+
+    IslandGrid:
+      type: object
+      required: [width, height, regions, tiles]
+      properties:
+        width:
+          type: integer
+        height:
+          type: integer
+        regions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Region"
+        tiles:
+          type: array
+          description: Flattened row-major array of length width*height encoded as terrain codes
+          items:
+            type: integer
+
+    Region:
+      type: object
+      required: [id, name, centerX, centerY, biome]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        centerX:
+          type: integer
+        centerY:
+          type: integer
+        biome:
+          type: string
+          enum: [plains, forest, highlands, coast, volcanic, arcane]
+
+    Settlement:
+      type: object
+      required:
+        - id
+        - displayName
+        - loreName
+        - kind
+        - architecture
+        - language
+        - tier
+        - x
+        - y
+        - radius
+        - population
+        - stars
+        - forks
+        - openIssues
+        - archived
+        - isPrivate
+        - buildings
+      properties:
+        id:
+          type: string
+        repoName:
+          type: string
+          description: Omitted or redacted when private repo names are hidden
+        displayName:
+          type: string
+        loreName:
+          type: string
+        kind:
+          type: string
+          enum: [capital, city, village, fortress, ruins]
+        architecture:
+          type: string
+          enum: [forge, merchant, academy, harbor, citadel, grove, monolith]
+        language:
+          type: string
+        tier:
+          type: integer
+          minimum: 1
+          maximum: 4
+        x:
+          type: integer
+        y:
+          type: integer
+        radius:
+          type: integer
+        population:
+          type: integer
+        stars:
+          type: integer
+        forks:
+          type: integer
+        openIssues:
+          type: integer
+        archived:
+          type: boolean
+        isPrivate:
+          type: boolean
+        lastPushedAt:
+          type: string
+          format: date-time
+        buildings:
+          type: array
+          items:
+            $ref: "#/components/schemas/Building"
+
+    Building:
+      type: object
+      required: [kind, x, y, level]
+      properties:
+        kind:
+          type: string
+          enum:
+            - palace
+            - keep
+            - house
+            - tower
+            - forge
+            - market
+            - academy
+            - harbor
+            - wall
+            - monument
+            - tavern
+            - temple
+            - ruin
+        x:
+          type: integer
+        y:
+          type: integer
+        level:
+          type: integer
+          minimum: 1
+          maximum: 4
+
+    Road:
+      type: object
+      required: [fromSettlementId, toSettlementId, points]
+      properties:
+        fromSettlementId:
+          type: string
+        toSettlementId:
+          type: string
+        points:
+          type: array
+          items:
+            $ref: "#/components/schemas/GridPoint"
+
+    WarCampaign:
+      type: object
+      required:
+        - id
+        - name
+        - cause
+        - phase
+        - attackerId
+        - defenderId
+        - attackerName
+        - defenderName
+        - attackerStrength
+        - defenderStrength
+        - durationDays
+        - path
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        cause:
+          type: string
+          enum: [language_rivalry, issue_unrest, ambition]
+        phase:
+          type: string
+          enum: [marching, skirmish, siege, treaty]
+        attackerId:
+          type: string
+        defenderId:
+          type: string
+        attackerName:
+          type: string
+        defenderName:
+          type: string
+        attackerStrength:
+          type: integer
+        defenderStrength:
+          type: integer
+        durationDays:
+          type: integer
+        path:
+          type: array
+          items:
+            $ref: "#/components/schemas/GridPoint"
+
+    GridPoint:
+      type: object
+      required: [x, y]
+      properties:
+        x:
+          type: integer
+        y:
+          type: integer
+
+    TimelineYear:
+      type: object
+      required: [year, era, totalRepos, newRepos]
+      properties:
+        year:
+          type: integer
+        era:
+          type: integer
+        totalRepos:
+          type: integer
+        newRepos:
+          type: integer
+
+    ChronicleEvent:
+      type: object
+      required: [id, tkey, priority, occurredAt, text]
+      properties:
+        id:
+          type: string
+        tkey:
+          type: string
+        priority:
+          type: integer
+        occurredAt:
+          type: string
+          format: date-time
+        text:
+          type: string
+        settlementId:
+          type: string
+        x:
+          type: integer
+        y:
+          type: integer
+        params:
+          type: object
+          additionalProperties: true
+
+    ChronicleResponse:
+      type: object
+      required: [username, lang, events]
+      properties:
+        username:
+          type: string
+        lang:
+          $ref: "#/components/schemas/Language"
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChronicleEvent"
+
+    SnapshotSummary:
+      type: object
+      required: [id, era, syncedAt, totalRepos, totalStars, activeRepos, weather]
+      properties:
+        id:
+          type: integer
+          format: int64
+        era:
+          type: integer
+        foundedYear:
+          type: integer
+        currentYear:
+          type: integer
+        viewingYear:
+          type: integer
+        timeline:
+          type: array
+          items:
+            $ref: "#/components/schemas/TimelineYear"
+        syncedAt:
+          type: string
+          format: date-time
+        totalRepos:
+          type: integer
+        totalStars:
+          type: integer
+        activeRepos:
+          type: integer
+        weather:
+          type: string
+
+    SnapshotListResponse:
+      type: object
+      required: [username, snapshots]
+      properties:
+        username:
+          type: string
+        snapshots:
+          type: array
+          items:
+            $ref: "#/components/schemas/SnapshotSummary"
