@@ -377,7 +377,7 @@ export class KingdomScene {
       top = Math.max(top, box.max.y);
     });
     const radius = Math.max(2.2, settlement.radius * 0.6);
-    this.selection.show(pos.x, h, pos.z, radius, Math.min(top - h, 11), (wx, wz) => this.sampleHeightWorld(wx, wz));
+    this.selection.show(pos.x, h, pos.z, radius, Number.isFinite(top) ? Math.min(top - h, 11) : 4, (wx, wz) => this.sampleHeightWorld(wx, wz));
   }
 
   public clearSelection(): void {

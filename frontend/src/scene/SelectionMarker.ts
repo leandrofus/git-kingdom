@@ -72,8 +72,8 @@ export class SelectionMarker {
             // soft fill fading toward the centre
             float fill = smoothstep(0.6, 0.97, r) * 0.18;
 
-            float a = (outer * 1.4 + inner * 0.9 + ticks * 0.9 + chev * 1.6 + pulse + fill) * grow;
-            gl_FragColor = vec4(uColor * 3.0 * a, min(a, 1.0));
+            float a = clamp((outer * 1.4 + inner * 0.9 + ticks * 0.9 + chev * 1.6 + pulse + fill) * grow, 0.0, 1.5);
+            gl_FragColor = vec4(uColor * 3.0 * a, clamp(a, 0.0, 1.0));
           }
         `,
       })
@@ -105,9 +105,9 @@ export class SelectionMarker {
           uniform vec3 uColor;
           varying vec2 vUv;
           void main() {
-            float fade = pow(1.0 - vUv.y, 2.2);
+            float fade = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 2.2);
             float streak = 0.55 + 0.45 * sin(vUv.x * 6.28318 * 9.0 + uTime * 1.3) * sin(vUv.y * 9.0 - uTime * 2.0);
-            float a = fade * streak * 0.16 * smoothstep(0.0, 1.0, uAppear);
+            float a = clamp(fade * streak * 0.16 * smoothstep(0.0, 1.0, uAppear), 0.0, 1.0);
             gl_FragColor = vec4(uColor * 1.6 * a, a);
           }
         `,
@@ -161,7 +161,8 @@ export class SelectionMarker {
     for (let i = 0; i < pos.count; i++) {
       const ux = pos.getX(i);
       const uz = pos.getZ(i);
-      pos.setY(i, (heightAt(x + ux * radius, z + uz * radius) - groundY + 0.16) / radius);
+      const hy = heightAt(x + ux * radius, z + uz * radius);
+      pos.setY(i, ((Number.isFinite(hy) ? hy : groundY) - groundY + 0.16) / radius);
     }
     pos.needsUpdate = true;
     geo.computeBoundingSphere();

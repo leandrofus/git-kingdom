@@ -85,6 +85,13 @@ export class PostFX {
     this.composer.addPass(this.renderPass);
 
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.55, 0.62, 0.92);
+    // Scrub NaN/Inf texels before the blur chain: one bad pixel would otherwise smear to a black frame
+    const hp = this.bloom.materialHighPassFilter;
+    hp.fragmentShader = hp.fragmentShader.replace(
+      'vec4 texel = texture2D( tDiffuse, vUv );',
+      'vec4 texel = texture2D( tDiffuse, vUv ); if (any(isnan(texel)) || any(isinf(texel))) texel = vec4(0.0);'
+    );
+    hp.needsUpdate = true;
     this.composer.addPass(this.bloom);
 
     this.composer.addPass(new OutputPass());
